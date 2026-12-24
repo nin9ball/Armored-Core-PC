@@ -22,6 +22,7 @@
 #include "host/audio.h"
 #include "host/card.h"
 #include "host/config.h"
+#include "host/emblem/emblem_host.h"
 #include "host/host.h"
 #include "host/input.h"
 #ifdef AC_HAVE_INSTALLER
@@ -676,6 +677,9 @@ static void pump_events(void) {
                 break;
             }
             Host_OverlayHandleEvent(&ev);
+            continue;
+        }
+        if (Host_EmblemHandleEvent(&ev)) {
             continue;
         }
         Host_InputHandleEvent(&ev);
@@ -1632,6 +1636,7 @@ int main(int argc, char **argv) {
     Host_MusicInit();
 
     g_clock_t0 = SDL_GetTicksNS();
+    Host_EmblemInit();
     g_soft_reset_jmp_valid = 1;
     if (setjmp(g_soft_reset_jmp) != 0) {
         Host_Log("[host] soft reset (vblanks=%llu)\n", g_vblank_count);
@@ -1645,6 +1650,7 @@ int main(int argc, char **argv) {
         Pgxp_SetNoZbuf(0);
         Host_SaveClearActiveRun();
         Host_AchClearSlot();
+        Host_EmblemReset();
         Ac1_ResetFdat201State();
         Ac1_ResetFdat202State();
         Ac1_ResetFdat203State();

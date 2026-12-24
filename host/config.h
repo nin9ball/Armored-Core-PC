@@ -64,6 +64,19 @@ typedef struct {
     int lan_port;
     char lan_host_ip[64];
 
+    /* Garage: the emblem editor tools (docs/EMBLEM_TOOLS.md), each 0/1 (default 1, the grid 0) */
+    int emblem_tools;
+    int emblem_undo;
+    int emblem_mirror;
+    int emblem_pick;
+    int emblem_pan;
+    int emblem_grid;
+    int emblem_hint;
+    int emblem_samples;
+    int emblem_import;
+    int emblem_library;
+    char emblem_folder[600]; /* the picture browser's last folder (empty = Desktop and Downloads) */
+
     /* Diagnostics */
     int diag_log;       /* 0/1: write ac1.log file (default 0) */
     int diag_input;     /* 0/1: log controller/keymap/pad state diagnostics (default 0) */

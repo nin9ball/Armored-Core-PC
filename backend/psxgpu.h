@@ -26,6 +26,9 @@ void PsxGpu_LoadImage(int x, int y, int w, int h, const uint16_t *src);
 void PsxGpu_StoreImage(int x, int y, int w, int h, uint16_t *dst);
 void PsxGpu_MoveImage(int sx, int sy, int dx, int dy, int w, int h);
 
+/* The current draw mode and texture window as the GP0 words that set them (E1, E2). */
+void PsxGpu_GetDrawMode(uint32_t out[2]);
+
 /* Size of the current draw area (E3 / E4), for the PGXP key (backend/pgxp.c). */
 void PsxGpu_DrawAreaSize(int *w, int *h);
 

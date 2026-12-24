@@ -2,6 +2,11 @@
 
 All notable user-facing changes to *Armored Core PC* are documented here.
 
+## [Unreleased]
+
+### Changes
+- **Garage emblem editor tools (pending human playtesting):** Added undo/redo, mirror drawing, color pick, canvas panning, an optional pixel grid, extra sample pages (the Ravens and mission emblems), importing a picture as an emblem (`IMPORT`, `Ctrl+O`, or drag-and-drop), and saved emblems (`SAVE`, kept as PNG files in `emblems/`). Each can be turned off under `[Garage]` in `settings.ini`; `emblem_tools=0` restores the original editor. See `docs/EMBLEM_TOOLS.md`.
+
 ## [0.1.2] - 2026-12-24
 
 Early release; playtesting ongoing.

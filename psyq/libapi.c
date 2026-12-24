@@ -26,6 +26,7 @@ static BiosEvent g_events[MAX_EVENTS];
 static unsigned char *g_pad_buf[2];
 static long g_pad_siz[2];
 static int g_pad_started;
+unsigned short (*Psyq_PadFilter)(int port, unsigned short held);
 static unsigned long g_rcnt_base[4];
 
 int EnterCriticalSection(void) { return 1; }
@@ -126,7 +127,11 @@ void Psyq_FireVBlankEvents(void) {
             }
             if (Host_PadConnected(p)) {
                 unsigned short held = Host_PadButtons(p);
-                unsigned short active_low = (unsigned short)~held;
+                unsigned short active_low;
+                if (Psyq_PadFilter) {
+                    held = Psyq_PadFilter(p, held);
+                }
+                active_low = (unsigned short)~held;
                 b[0] = 0x00;
                 b[1] = 0x41; /* standard digital pad */
                 b[2] = (unsigned char)(active_low & 0xFFu);

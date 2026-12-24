@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "host/emblem/emblem_host.h"
 #include "host/host.h"
 #include "host/input.h"
 
@@ -554,7 +555,7 @@ void Host_InputHandleEvent(const SDL_Event *ev) {
 static unsigned short poll_keyboard(void) {
     unsigned short btns = 0;
     const bool *keys = SDL_GetKeyboardState(NULL);
-    if (!keys) {
+    if (!keys || Host_EmblemHoldsKeyboard(keys)) {
         return 0;
     }
     if (keys[SDL_SCANCODE_RETURN])    btns |= PS1_BTN_START;
@@ -778,6 +779,10 @@ void Host_InputPoll(int no_window) {
                  raw_axes[0], raw_axes[1], raw_axes[2], raw_axes[3], raw_axes[4], raw_axes[5],
                  g_gamepad_count, g_joystick_count);
     }
+}
+
+int Host_InputControllerCount(void) {
+    return g_gamepad_count + g_joystick_count;
 }
 
 int Host_PadConnected(int port) {

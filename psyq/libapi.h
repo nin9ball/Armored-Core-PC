@@ -12,6 +12,9 @@
 
 void Psyq_FireVBlankEvents(void);
 void Psyq_ApiReset(void);
+/* Host hook: pad `port`'s buttons (active high, reply bit order) as Psyq_FireVBlankEvents reads them,
+ * once a VBlank; returns what the game gets. NULL: all of them. */
+extern unsigned short (*Psyq_PadFilter)(int port, unsigned short held);
 
 int EnterCriticalSection(void);
 void ExitCriticalSection(void);

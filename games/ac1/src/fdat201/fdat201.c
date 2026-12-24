@@ -7,6 +7,8 @@
 #include "host/achievements.h"
 #include "host/audio.h"
 #include "host/card.h"
+#include "host/emblem/emblem.h"
+#include "host/emblem/emblem_mirror.h"
 #include "host/cheats.h"
 #include "host/config.h"
 #include "host/host.h"
@@ -10801,6 +10803,7 @@ Obj80068A20 *func_80068A20(s32 arg0, s32 arg1) {
     MoveImage(D_800B7FD4, 0x3B0, 0);
     DrawSync(0);
     func_8006BF84(obj->unk7C.unkC);
+    port_emblem_open((void *)obj, (void *)D_8017E5D8, (void *)&D_801A2318); /* emblem tools, a new emblem */
     return obj;
 }
 
@@ -10815,13 +10818,14 @@ void func_80068BC0(Obj8004DEB0 *arg0) {
    func_80068E14); a fresh 0x80 press takes slot 0x86's colour, rebuilds the sliders (func_8006F5E8, func_8006F670, three
    func_8006F79C, func_8006CC78) and moves on to func_8006B250. Holding 0x10C holds those bits and moves the two preview images. */
 void func_80068C08(Obj8004DEB0 *arg0) {
+    port_emblem_paint_pre((void *)arg0, (u32)D_801A2568); /* emblem tools, the tick's inputs */
     func_8006D1D8(arg0);
     if ((D_801A2568 & 0x20) && !(D_801A256C & 0x20)) {
         SsUtKeyOn(D_801A2318, 0, 6, 0x3C, 0, 0x7F, 0x7F);
         ((u8 *)arg0)[0x90] = 0;
         func_8005B648(0x9B, 0x17, 0x97, 0xBC, 5, 0, 0);
         func_8005B648(0x1B, 0x27, 0x50, 0x6C, 7, 0, 0);
-        func_8005BA2C(0x50, 0x32, 0x68, 0x90, 9, 0, 0);
+        func_8005BA2C(0x50, 0x32, 0x68, port_emblem_menu_open(), 9, 0, 0); /* emblem tools, menu: 6 to 8 rows */
         arg0->unk74 = (void (*)())func_80068E14;
     } else if ((D_801A2568 & 0x80) && !(D_801A256C & 0x80)) {
         D_8017E618 = D_8017E5D8[((Obj80068A20 *)arg0)->unk7C.unkA];
@@ -10840,6 +10844,7 @@ void func_80068C08(Obj8004DEB0 *arg0) {
         MoveImage(D_800B7FE4, 0x170, 0xE1);
     }
     func_8006BA08(arg0);
+    port_emblem_paint_post((void *)arg0, (u32)D_801A2568); /* emblem tools, after the game's step */
 }
 
 
@@ -10858,15 +10863,24 @@ void func_80068E14(Obj80068E14 *arg0) {
 
     func_8006BA08((Obj80068A20 *)arg0);
     if (func_80050078(func_8005BA2C) == &D_801BC4F8) {
-        for (i = 0; i < 6; i++) {
-            func_8005D754(3, D_800B7FAC, 0, (s16)(i * 0x18), 0xA);
+        for (i = 0; i < port_emblem_menu_rows(); i++) { /* emblem tools, menu: 6 to 8 rows */
+            func_8005D754(3, D_800B7FAC, 0, (s16)(i * port_emblem_menu_step()), 0xA);
         }
-        func_8005D80C(2, D_8004B728, 0x10, 8, 0x4, 0xA);
-        func_8005D80C(2, D_8004B730, 0x10, 8, 0x1C, 0xA);
-        func_8005D80C(2, D_8004B738, 0x10, 8, 0x34, 0xA);
-        func_8005D80C(2, D_8004B740, 0x10, 8, 0x4C, 0xA);
-        func_8005D80C(2, D_8004B748, 0x10, 8, 0x64, 0xA);
-        func_8005D80C(2, D_8004B750, 0x10, 8, 0x7C, 0xA);
+        func_8005D80C(2, D_8004B728, 0x10, 8, 0x4, 0xA); /* emblem tools, menu: at its step (0x18, the game's) */
+        func_8005D80C(2, D_8004B730, 0x10, 8, (s16)(4 + port_emblem_menu_step()), 0xA);
+        func_8005D80C(2, D_8004B738, 0x10, 8, (s16)(4 + 2 * port_emblem_menu_step()), 0xA);
+        func_8005D80C(2, D_8004B740, 0x10, 8, (s16)(4 + 3 * port_emblem_menu_step()), 0xA);
+        if (port_emblem_menu_rows() > 6) { /* emblem tools, menu: IMPORT and SAVE, then APPLY and CANCEL lower */
+            s32 emb_k, emb_n = port_emblem_menu_rows() - 6;
+            for (emb_k = 0; emb_k < emb_n; emb_k++)
+                func_8005D80C(2, port_emblem_menu_extra(emb_k) ? (u8 *)"SAVE" : (u8 *)"IMPORT", 0x10, 8,
+                              (s16)(4 + port_emblem_menu_step() * (4 + emb_k)), 0xA);
+            func_8005D80C(2, D_8004B748, 0x10, 8, (s16)(4 + port_emblem_menu_step() * (4 + emb_n)), 0xA);
+            func_8005D80C(2, D_8004B750, 0x10, 8, (s16)(4 + port_emblem_menu_step() * (5 + emb_n)), 0xA);
+        } else {
+            func_8005D80C(2, D_8004B748, 0x10, 8, 0x64, 0xA);
+            func_8005D80C(2, D_8004B750, 0x10, 8, 0x7C, 0xA);
+        }
         func_800702C8(0xA, arg0->unk90, 0, 0);
         arg0->unk74 = func_80068FBC;
         arg0->unk8D = arg0->unk8C;
@@ -10902,7 +10916,7 @@ void func_80068FBC(Obj8004DEB0 *arg0) {
         if (m->unk14 != 0) {
             m->unk14--;
         } else {
-            m->unk14 = 5;
+            m->unk14 = port_emblem_menu_rows() - 1; /* emblem tools, menu: round to the last row */
         }
     } else if (D_801A2550_pad.press & 0x4000) {
         SsUtKeyOn(D_801A2318, 0, 1, 0x3C, 0, 0x7F, 0x7F);
@@ -10918,7 +10932,7 @@ void func_80068FBC(Obj8004DEB0 *arg0) {
                 D_801A2556 = 0xC;
             }
         }
-        if (m->unk14 != 5) {
+        if (m->unk14 != port_emblem_menu_rows() - 1) { /* emblem tools, menu: down to the last row */
             m->unk14++;
         } else {
             m->unk14 = 0;
@@ -10933,12 +10947,12 @@ void func_80068FBC(Obj8004DEB0 *arg0) {
         func_8005015C(7)->unk1 = 1;
         func_800506EC(0xA);
         func_8005015C(9)->unk1 = 1;
-        func_8005C2D0(0x50, 0x32, 0x68, 0x90, 9);
+        func_8005C2D0(0x50, 0x32, 0x68, port_emblem_menu_h(), 9); /* emblem tools, menu */
         arg0->unk74 = func_80069528;
     } else if ((D_801A2568 & 0x40) && !(D_801A256C & 0x40)) {
         SsUtKeyOn(D_801A2318, 0, 2, 0x3C, 0, 0x7F, 0x7F);
         D_801A2550 |= 0x40;
-        switch (m->unk14) {
+        switch (port_emblem_menu_case(m->unk14)) { /* emblem tools, menu: IMPORT's row is case 6 */
         case 0:
             m->unk15 = (m->unk8 >> 1) - 1;
             if (m->unk15 >= 3) {
@@ -10975,6 +10989,14 @@ void func_80068FBC(Obj8004DEB0 *arg0) {
             func_8005D8D4(D_8004B770, m->unk48, 0x10, 1);
             arg0->unk74 = func_8006AFA0;
             break;
+        case 6: /* emblem tools, menu: IMPORT closes the menu as UNDO does; the picture browser opens after */
+            port_emblem_menu_import((void *)arg0);
+            arg0->unk74 = func_80069490;
+            break;
+        case 7: /* emblem tools, library: SAVE closes the menu as UNDO does; the emblem goes to Saved emblems */
+            port_emblem_menu_save((void *)arg0);
+            arg0->unk74 = func_80069490;
+            break;
         }
     }
     func_8006BA08(arg0);
@@ -10988,7 +11010,7 @@ void func_80069490(Obj8004DEB0 *arg0) {
     func_8005015C(7)->unk1 = 1;
     func_800506EC(0xA);
     func_8005015C(9)->unk1 = 1;
-    func_8005C2D0(0x50, 0x32, 0x68, 0x90, 9);
+    func_8005C2D0(0x50, 0x32, 0x68, port_emblem_menu_h(), 9); /* emblem tools, menu */
     arg0->unk74 = func_80069528;
 }
 
@@ -11274,6 +11296,11 @@ void func_8006A14C(Obj8006A14C *arg0) {
         arg0->unkC8 = 0;
         arg0->unkA8 = ((u8 *(*)(s8 *, s8 *))func_8006AE88)((s8 *)&arg0->unkC6, (s8 *)&arg0->unkC7);
         func_8006A2C4((Obj8006AB34 *)arg0);
+        { /* emblem tools, samples: a page of the tools' left in VRAM is replaced by the picker's own */
+            s32 emb_p = port_emblem_sample_open((void *)arg0);
+            if (emb_p >= 0 && !port_emblem_sample_load(emb_p))
+                func_80050804(4, emb_p + 8);
+        }
         arg0->unkB4 = (Obj8004DEB0 *)func_8005CAE0(D_800B91C4, 0x18, 0xC0, 0x14);
         arg0->unkB4->unk16 = 0xB;
         arg0->unkB4->unk2 = 0;
@@ -11421,7 +11448,7 @@ void func_8006A3EC(Obj8006A3EC *arg0) {
         }
         if (sub->unk4B == 0) {
             sub->unk4B++;
-        } else if (sub->unk49 != 2) {
+        } else if (sub->unk49 < port_emblem_sample_scroll_max((void *)arg0)) { /* emblem tools, samples */
             arg0->unk74 = func_8006AB34;
             sub->unk49++;
         }
@@ -11449,21 +11476,35 @@ void func_8006A3EC(Obj8006A3EC *arg0) {
         sub->unk30->unk1 = 1;
         sub->unk40->unk1 = 1;
         sub->unk44->unk1 = 1;
+    } else if ((D_801A2550_pad.press & 0x80) && port_emblem_sample_delete_ask((void *)arg0)) { /* emblem tools, library */
+        SsUtKeyOn(D_801A2318, 0, 2, 0x3C, 0, 0x7F, 0x7F);
+        D_801A2550 |= 0x80;
+        func_8005D8D4((u8 *)"Delete emblem?>", &sub->unk48, 0x10, 1);
+        sub->unk38->unk1 = 1;
+        sub->unk34->unk1 = 1;
+        sub->unk3C->unk1 = 1;
+        sub->unk30->unk1 = 1;
+        sub->unk40->unk1 = 1;
+        sub->unk44->unk1 = 1;
+        arg0->unk74 = func_8006ABA4;
     } else if (D_801A2550_pad.press & 8) {
         SsUtKeyOn(D_801A2318, 0, 1, 0x3C, 0, 0x7F, 0x7F);
         D_801A2550 |= 8;
-        if (sub->unk4E == 0) {
+        if (sub->unk4E < port_emblem_sample_last()) { /* emblem tools, samples: on while there is a page */
             sub->unk4E++;
-            func_80050804(4, sub->unk4E + 8);
+            if (!port_emblem_sample_load(sub->unk4E)) /* emblem tools, samples: the last page is the tools' */
+                func_80050804(4, sub->unk4E + 8);
         }
     } else if (D_801A2550_pad.press & 4) {
         SsUtKeyOn(D_801A2318, 0, 1, 0x3C, 0, 0x7F, 0x7F);
         D_801A2550 |= 4;
-        if (sub->unk4E == 1) {
+        if (sub->unk4E > 0) { /* emblem tools, samples: back from any page */
             sub->unk4E--;
-            func_80050804(4, sub->unk4E + 8);
+            if (!port_emblem_sample_load(sub->unk4E)) /* emblem tools, samples */
+                func_80050804(4, sub->unk4E + 8);
         }
     }
+    port_emblem_sample_tick((void *)arg0); /* emblem tools, samples: the arrows, the last page's cells */
 }
 
 void func_8006AAC4(Obj8006AB34 *arg0) {
@@ -11502,6 +11543,11 @@ void func_8006ABA4(Obj80068A20 *arg0) {
     u8 c;
 
     func_8006BA08(arg0);
+    { /* emblem tools, library: a delete answered (yes: the file goes, its page again; back to the picker) */
+        s32 emb_p = port_emblem_sample_answered((void *)arg0);
+        if (emb_p >= 0 && !port_emblem_sample_load(emb_p))
+            func_80050804(4, emb_p + 8);
+    }
     if (((u8 *)arg0)[0xC4] == 0) {
         c = ((u8 *)arg0)[0xC6];
         i = (s8)c + ((u8 *)arg0)[0xC5] * 4 + ((s8 *)arg0)[0xC7] * 4;
@@ -11513,6 +11559,7 @@ void func_8006ABA4(Obj80068A20 *arg0) {
         StoreImage((u8 *)img, (u32 *)arg0->unk7C.unkC);
         StoreImage((u8 *)pal, (u32 *)src);
         DrawSync(0);
+        port_emblem_sample_loaded((void *)arg0, src); /* emblem tools, samples: clear where the console was */
         for (i = 1; i < 16; i++) {
             D_8017E5D8[i].unk0 = (src[i] & 0x1F) << 3;
             D_8017E5D9[i].unk0 = (src[i] & 0x3E0) >> 2;
@@ -11529,7 +11576,7 @@ void func_8006ABA4(Obj80068A20 *arg0) {
         func_800506EC(0xA);
         func_8005015C(9)->unk1 = 1;
         ((Pair32 *)&D_801A2550)->a |= D_801A2568;
-        func_8005C2D0(0x50, 0x32, 0x68, 0x90, 9);
+        func_8005C2D0(0x50, 0x32, 0x68, port_emblem_menu_h(), 9); /* emblem tools, menu */
         arg0->unk74 = func_8006ADE0;
     } else if (((u8 *)arg0)[0xC4] == 1) {
         arg0->unk74 = func_8006A3EC;
@@ -11600,7 +11647,7 @@ void func_8006AFA0(Obj8006AFA0 *arg0) {
         func_8005015C(9)->unk1 = 1;
         flags = &D_801A2550;
         *flags |= 0x20;
-        func_8005C2D0(0x50, 0x32, 0x68, 0x90, 9);
+        func_8005C2D0(0x50, 0x32, 0x68, port_emblem_menu_h(), 9); /* emblem tools, menu */
         arg0->unk74 = func_8006B1E8;
     } else {
         if (arg0->unkC4 == 1) {
@@ -11627,7 +11674,7 @@ void func_8006B080(Obj8006AFA0 *arg0) {
         func_8005015C(9)->unk1 = 1;
         flags = &D_801A2550;
         *flags |= 0x20;
-        func_8005C2D0(0x50, 0x32, 0x68, 0x90, 9);
+        func_8005C2D0(0x50, 0x32, 0x68, port_emblem_menu_h(), 9); /* emblem tools, menu */
         arg0->unk74 = func_8006B1E8;
     } else {
         if (arg0->unkC4 == 1) {
@@ -12004,6 +12051,7 @@ void func_8006C324(arg0)
         *p &= 0xF0;
         *p |= arg0->unk7C.unkA & 0xF;
     }
+    port_emblem_mirror_plot((u32)arg0->unk7C.unkC, arg0->unk7C.unkA, x, y); /* emblem tools, mirror */
 }
 
 void func_8006C408(Sub80068A20 *arg0, s32 x, s32 y) {
@@ -12020,6 +12068,7 @@ void func_8006C408(Sub80068A20 *arg0, s32 x, s32 y) {
             *p |= arg0->unkA & 0xF;
         }
     }
+    port_emblem_mirror_plot((u32)arg0->unkC, arg0->unkA, x, y); /* emblem tools, mirror */
 }
 
 /* The 4-bit pixel (arg1, arg2) of the 64 x 64 image at unkC (odd x in the high nibble); nothing defined outside it. */
@@ -12104,6 +12153,9 @@ void func_8006C554(DrawEnv201 *env) {
         }
         rowp = cellp = rowp + 0x20;
     }
+    port_emblem_canvas((void *)env, (u32)((u32 *)own->ot[D_801EF6C8.id] + 8),
+                       D_801BCE88[D_801EF6C8.id].f[1].r.x - D_801BCE88[D_801EF6C8.id].f[1].ox,
+                       D_801BCE88[D_801EF6C8.id].f[1].r.y - D_801BCE88[D_801EF6C8.id].f[1].oy); /* emblem tools, drawn just after the canvas */
 }
 
 /* The paint palette: sixteen 8 x 16 swatches in HUD frame 1 from x 0xAC, each coloured from D_8017E5D8 (0 is the
@@ -12939,6 +12991,7 @@ void func_8006F220(Obj80068A20 *arg0) {
     u8 *buf;
     u8 *p;
 
+    port_emblem_mirror_fill(0, 0, 0, 0, 0); /* emblem tools, mirror: no mirrored plots inside a fill */
     x = arg0->unk92;
     y = arg0->unk94;
     ret = func_8006C4C0(&arg0->unk7C, x, y);
@@ -12951,6 +13004,24 @@ void func_8006F220(Obj80068A20 *arg0) {
             p = func_8006F2CC(arg0, p, ret & 0xFF);
         }
         func_80051078((u32 *)buf);
+    }
+    { /* emblem tools, mirror: the fill again from each mirrored seed */
+        s16 emb_mx[3];
+        s16 emb_my[3];
+        s16 emb_x = arg0->unk92;
+        s16 emb_y = arg0->unk94;
+        s32 emb_n = port_emblem_mirror_fill(1, emb_x, emb_y, emb_mx, emb_my);
+        s32 emb_i;
+        for (emb_i = 0; emb_i < emb_n; emb_i++) {
+            arg0->unk92 = emb_mx[emb_i];
+            arg0->unk94 = emb_my[emb_i];
+            func_8006F220(arg0);
+        }
+        if (emb_n != 0) {
+            arg0->unk92 = emb_x;
+            arg0->unk94 = emb_y;
+            port_emblem_mirror_fill(2, 0, 0, 0, 0);
+        }
     }
 }
 
@@ -13504,11 +13575,11 @@ void func_800702C8(s16 arg0, u8 *arg1, s16 arg2, s16 arg3) {
     obj->unk50 = 0;
     obj->unk7C = arg1;
     obj->unk80 = arg3;
-    obj->unk4C = arg3 + row * 0x18;
+    obj->unk4C = arg3 + row * port_emblem_menu_step(); /* emblem tools, menu: the cursor at its step */
 }
 
 void func_800703A4(Obj800702A8 *arg0) {
-    arg0->unk4C = arg0->unk80 + *arg0->unk7C * 0x18;
+    arg0->unk4C = arg0->unk80 + *arg0->unk7C * port_emblem_menu_step(); /* emblem tools, menu */
 }
 
 void func_800703D0(Obj80068A20 *arg0) {
@@ -13623,6 +13694,7 @@ void func_8007053C(Sub80068A20 *arg0, s16 x, s16 y, s16 z, s32 *col, s32 zoom) {
             n = 1;
         }
     }
+    port_emblem_mirror_brush(x, y, (void *)col, zoom); /* emblem tools, mirror: the preview mirrored */
 }
 
 INCLUDE_RODATA("asm/USA/fdat201/nonmatchings/fdat201", D_8004B7F4);

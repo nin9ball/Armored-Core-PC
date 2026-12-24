@@ -131,6 +131,22 @@ add_library(ac_host STATIC
     host/cheats.c
     host/config.c
     host/cutscene.c
+    host/emblem/emblem_browse.c
+    host/emblem/emblem_convert.c
+    host/emblem/emblem_disc.c
+    host/emblem/emblem_grid.c
+    host/emblem/emblem_hint.c
+    host/emblem/emblem_history.c
+    host/emblem/emblem_host.c
+    host/emblem/emblem_image.c
+    host/emblem/emblem_import.c
+    host/emblem/emblem_library.c
+    host/emblem/emblem_mirror.c
+    host/emblem/emblem_pan.c
+    host/emblem/emblem_pick.c
+    host/emblem/emblem_png.c
+    host/emblem/emblem_samples.c
+    host/emblem/emblem_tools.c
     host/host.c
     host/input.c
     host/interp.c
@@ -145,7 +161,7 @@ target_compile_options(ac_host PRIVATE ${AC_ARCH_FLAGS})
 target_include_directories(ac_host PUBLIC ${AC_INCLUDES})
 target_link_libraries(ac_host PUBLIC ${AC_SDL3_TARGET} ac_backend ac_disc_fs ac_psyq)
 if(WIN32)
-    target_link_libraries(ac_host PUBLIC ws2_32)
+    target_link_libraries(ac_host PUBLIC ws2_32 ole32 shell32)
 endif()
 
 # Auto-generated PS1 RAM symbol bindings for AC1 main + overlays.
@@ -443,6 +459,15 @@ target_compile_options(audio_vol_test PRIVATE ${AC_ARCH_FLAGS})
 target_include_directories(audio_vol_test PRIVATE ${AC_INCLUDES} ${CMAKE_SOURCE_DIR}/psyq)
 target_link_libraries(audio_vol_test PRIVATE ac_psyq ac_backend ac_disc_fs ac_gte ${AC_SDL3_TARGET} ${AC_MATH_LIB})
 target_link_options(audio_vol_test PRIVATE ${AC_LOW_LINK_FLAGS})
+
+# Headless emblem tool test suites: each tool alone, on synthetic pictures (docs/EMBLEM_TOOLS.md).
+foreach(EMBLEM_TOOL convert disc history mirror png)
+    add_executable(emblem_${EMBLEM_TOOL}_test tests/emblem_${EMBLEM_TOOL}_test.c host/emblem/emblem_${EMBLEM_TOOL}.c)
+    target_compile_options(emblem_${EMBLEM_TOOL}_test PRIVATE ${AC_ARCH_FLAGS})
+    target_include_directories(emblem_${EMBLEM_TOOL}_test PRIVATE ${AC_INCLUDES})
+    target_link_libraries(emblem_${EMBLEM_TOOL}_test PRIVATE ${AC_MATH_LIB})
+    target_link_options(emblem_${EMBLEM_TOOL}_test PRIVATE ${AC_LOW_LINK_FLAGS})
+endforeach()
 
 # Headless playthrough-paged multislot save and migration test suite.
 add_executable(save_test tests/save_test.c host/save.c host/card.c host/achievements.c)

@@ -49,6 +49,9 @@ Current version: **`v0.1.2`** (early release — playtesting ongoing).
   viewer tied to `Overall %` (with native-styled unlock toasts), per-save Human+ toggle, autosave
   toggle, startup FMV skip options, and a native-styled `Esc` exit confirmation dialog. Cheats are
   configured in `settings.ini`.
+- **Emblem editor:** Undo/redo, mirror drawing, color pick, extra sample pages, picture import, and
+  saved emblems in the garage's emblem editor (see [docs/EMBLEM_TOOLS.md](docs/EMBLEM_TOOLS.md);
+  pending human playtesting).
 - **Saves & companion media:** Playthrough-paged 99-slot save system with a dedicated auto slot,
   Square delete confirmation, automatic migration of PS1 `.mcd` memory cards placed in `saves/mcd/`,
   custom soundtrack replacement (FLAC/OGG/WAV via `ffmpeg` if installed), custom cutscenes, and
@@ -115,6 +118,7 @@ cmake --build build/linux64
 ./build/linux64/pacer_test
 ./build/linux64/audio_vol_test
 ./build/linux64/save_test
+for t in convert disc history mirror png; do ./build/linux64/emblem_${t}_test; done
 
 # Run
 ./build/linux64/ac1

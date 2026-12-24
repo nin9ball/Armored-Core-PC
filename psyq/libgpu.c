@@ -4,6 +4,7 @@
 #include "backend/psxgpu.h"
 #include "backend/psxgpu_hd.h"
 #include "host/host.h"
+#include "gpu_insert.h"
 #include "libgpu.h"
 #include "ps1mem.h"
 #include "psyq_log.h"
@@ -103,10 +104,33 @@ u_long *ClearOTagR(u_long *ot, int n) {
     return ot;
 }
 
+/* Host-owned primitives in a list (psyq/gpu_insert.h). */
+static uint32_t ins_at;
+static void (*ins_fn)(void);
+static void (*ins_end_fn)(void);
+
+void Psyq_GpuInsertBefore(uint32_t at, void (*fn)(void)) {
+    ins_at = fn != NULL ? at & 0xFFFFFF : 0;
+    ins_fn = fn;
+}
+
+void Psyq_GpuInsertEnd(void (*fn)(void)) {
+    ins_end_fn = fn;
+}
+
+void Psyq_GpuDrawPrims(const uint32_t *words, int count) {
+    uint32_t back[2];
+
+    PsxGpu_GetDrawMode(back);
+    PsxGpu_Gp0(words, count);
+    PsxGpu_Gp0(back, 2);
+}
+
 /* Packet list walk: tag = len << 24 | next (24 bits, 0xFFFFFF ends the list). */
 void DrawOTagPart(void *ot, int is_first, int is_last) {
     u_long *p = (u_long *)ot;
     unsigned int n = 0;
+    void (*end_fn)(void) = NULL;
 
     PSYQ_LOG("%p", ot);
     if (is_first) {
@@ -118,6 +142,16 @@ void DrawOTagPart(void *ot, int is_first, int is_last) {
         u_long tag = *p;
         int len = tag >> 24;
 
+        if (ins_at != 0 && ((uint32_t)(uintptr_t)p & 0xFFFFFF) == ins_at) {
+            void (*fn)(void) = ins_fn;
+
+            ins_at = 0;
+            ins_fn = NULL;
+            end_fn = ins_end_fn;
+            ins_end_fn = NULL;
+            PsxHd_Packet = 0;
+            fn();
+        }
         if (len != 0) {
             PsxHd_Packet = (uintptr_t)p; /* PR.34: the 2D layers by packet address */
             PsxGpu_Gp0((const uint32_t *)(p + 1), len);
@@ -132,6 +166,9 @@ void DrawOTagPart(void *ot, int is_first, int is_last) {
         }
     }
     PsxHd_Packet = 0;
+    if (end_fn != NULL) {
+        end_fn();
+    }
     if (is_last) {
         Pgxp_EndFrame();
         PsxHd_EndFrame(); /* PR.34: after Pgxp_EndFrame (the frame-before positions) */

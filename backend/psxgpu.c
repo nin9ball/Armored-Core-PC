@@ -675,6 +675,13 @@ static void command(const uint32_t *w) {
     }
 }
 
+void PsxGpu_GetDrawMode(uint32_t out[2]) {
+    out[0] = 0xE1000000u | (uint32_t)(st.tpage & 0x9FF) | (uint32_t)(st.dither & 1) << 9 |
+             (uint32_t)(st.draw_disp & 1) << 10 | (uint32_t)(st.flip_x & 1) << 12 | (uint32_t)(st.flip_y & 1) << 13;
+    out[1] = 0xE2000000u | (uint32_t)((st.tw_mask_x >> 3) & 31) | (uint32_t)((st.tw_mask_y >> 3) & 31) << 5 |
+             (uint32_t)((st.tw_off_x >> 3) & 31) << 10 | (uint32_t)((st.tw_off_y >> 3) & 31) << 15;
+}
+
 void PsxGpu_Gp0(const uint32_t *words, int count) {
     int i = 0;
 

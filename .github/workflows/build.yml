@@ -126,6 +126,11 @@ jobs:
           ./build/linux64/pacer_test
           ./build/linux64/save_test
           ./build/linux64/audio_vol_test
+          ./build/linux64/emblem_convert_test
+          ./build/linux64/emblem_disc_test
+          ./build/linux64/emblem_history_test
+          ./build/linux64/emblem_mirror_test
+          ./build/linux64/emblem_png_test
 
       - name: Verify ELF dependencies and CLI startup
         run: |
@@ -245,6 +250,11 @@ jobs:
           ./build/win64/pacer_test.exe
           ./build/win64/save_test.exe
           ./build/win64/audio_vol_test.exe
+          ./build/win64/emblem_convert_test.exe
+          ./build/win64/emblem_disc_test.exe
+          ./build/win64/emblem_history_test.exe
+          ./build/win64/emblem_mirror_test.exe
+          ./build/win64/emblem_png_test.exe
 
       - name: Verify PE layout, DLL imports, and CLI startup
         run: |
