@@ -10,6 +10,7 @@
 #include "host/config.h"
 #include "host/host.h"
 #include "host/interp.h"
+#include "host/theatre/theatre.h"
 #include "psyq/ps1mem.h"
 #include "backend/psxgpu_hd.h"
 #include "ac1_pgxp_vtx.h"
@@ -21,6 +22,7 @@ static int g_fdat202_flush_sfx = 1;
 static int g_fdat202_end_tick = 1;
 static int g_fdat202_vsync_mode = 0;
 static int g_fdat202_compass_preupdated;
+static TheatreDraw *g_fdat202_theatre; /* theatre mode is drawing a recorded tick */
 static int s_coll_log_count;
 static s16 s_actor_spawn_y[16];
 static u8 s_actor_spawn_seen[16];
@@ -179,6 +181,9 @@ s32 func_8004C340(void) {
     s32 n;
 
     ret = 0;
+#ifdef AC_NATIVE
+    Theatre_MissionBegin();
+#endif
     SsSetMVol(0, 0);
     DrawSync(0);
     func_80015538(D_801BCB40, 0, 0x2000);
@@ -284,6 +289,9 @@ s32 func_8004C340(void) {
             }
         }
     }
+#ifdef AC_NATIVE
+    Theatre_MissionEnd();
+#endif
     if (gCdSyncCb != 0) {
         CdSyncCallback(gCdSyncCb);
     }
@@ -5232,6 +5240,14 @@ void func_8005715C(void) {
 void func_800571F0(void) {
     DrawSync(0);
 #ifdef AC_NATIVE
+    if (g_fdat202_theatre != NULL) {
+        /* Drawn at once and shown from the buffer just drawn; theatre mode presents and waits itself. */
+        Obj8005715C *db = (Obj8005715C *)&D_801A5E18;
+        PutDrawEnv((u8 *)D_801A5F1C[0] + 4);
+        DrawOTag(gRenderGlobal.ot + 0x1FFF);
+        PutDispEnv((u8 *)&db->unk4[db->unk0 == 0] + 0x60);
+        return;
+    }
     if (g_fdat202_end_tick) {
         func_8004D4C8();
     }
@@ -9837,6 +9853,57 @@ static void fdat202_build_interp_desc(Ac1InterpDesc *d) {
  * the visibility bitsets and runs the object updates. Advances the frame counter.
  */
 #ifdef AC_NATIVE
+/* Theatre mode's picture without the HUD. The HUD and message box still run, since the models are drawn from
+ * state they set; what they linked into the ordering table is unlinked again by giving those packets length 0,
+ * which the GPU skips as it skips the table's own words. */
+static u32 g_fdat202_ot_before[0x2000];
+
+static void fdat202_theatre_hud_begin(void) {
+    memcpy(g_fdat202_ot_before, D_801A5F28, sizeof(g_fdat202_ot_before));
+}
+
+static void fdat202_theatre_hud_end(void) {
+    s32 k;
+
+    for (k = 0; k < 0x2000; k++) {
+        u32 head = D_801A5F28[k] & 0xFFFFFF;
+        u32 old = g_fdat202_ot_before[k] & 0xFFFFFF;
+        s32 guard = 0x4000;
+
+        while (head != old && head != 0xFFFFFF && --guard != 0) {
+            u32 *pk = (u32 *)PS1_LINK_PTR(head);
+            head = *pk & 0xFFFFFF;
+            *pk = head;
+        }
+    }
+}
+
+/* The actors' poses for this tick (func_8006131C finds them done). */
+static void fdat202_pose_actors(void) {
+    Actor *a = (Actor *)D_801A26B8;
+    s32 i;
+
+    for (i = 0; i < 16; i++, a++) {
+        if (a->rec != NULL && a->model != NULL && !(a->unk32 & 0x8001)) {
+            if (a->unk32 & 0x4000) {
+                *(s16 *)a->model = 2;
+            } else {
+                func_80054750((ModelInst * __ptr32 *)&a->model, a->unk8.pad + 0x80,
+                              a->motion.mode, a->motion.frame, a->motion.aux, a->motion.unk1,
+                              (s16)a->motion.time, &a->motion.unk12);
+            }
+        }
+    }
+}
+
+static void fdat202_update_compass(void) {
+    if (((MissionState *)&D_8019F518)->time >= 0x1F) {
+        D_800908D0 = func_800132CC(D_800908D0, ((Actor *)D_801A26B8)->unk10.vy, 0x20);
+    } else {
+        D_800908D0 = ((Actor *)D_801A26B8)->unk10.vy;
+    }
+}
+
 static void fdat202_draw_pass(void) {
     CamScratch *sp = (CamScratch *)(Ac1_Scratchpad + 0x200);
     VolLight *l;
@@ -9886,7 +9953,13 @@ static void fdat202_draw_pass(void) {
     sp->n.vy = -sp->p.vy;
     sp->n.vz = -sp->p.vz;
     ApplyMatrix(&gRenderGlobal.view, &sp->n, &gRenderGlobal.viewTrans);
+    if (g_fdat202_theatre != NULL && g_fdat202_theatre->area != -1) {
+        gRenderGlobal.area = g_fdat202_theatre->area;
+    }
     gRenderGlobal.area = func_8006E380(gRenderGlobal.area, &sp->p);
+    if (g_fdat202_theatre != NULL) {
+        g_fdat202_theatre->area_found = gRenderGlobal.area;
+    }
     func_80062B04();
     SetTransMatrix(&D_800315B4);
     l = gRenderGlobal.vlight;
@@ -9909,8 +9982,17 @@ static void fdat202_draw_pass(void) {
     func_80015538(gRenderGlobal.unkFrame, 0, 0x10);
     func_80015538(gRenderGlobal.visible, 0, 0x10);
     func_8005715C();
+    if (g_fdat202_theatre != NULL && g_fdat202_theatre->clean) {
+        fdat202_theatre_hud_begin();
+    }
     func_8006260C();
     func_80053190();
+    if (g_fdat202_theatre != NULL && g_fdat202_theatre->clean) {
+        fdat202_theatre_hud_end();
+    }
+    if (g_fdat202_theatre != NULL && g_fdat202_theatre->show_player) {
+        func_80055DB8(((Actor *)D_801A26B8)->model);
+    }
     func_8005CE3C();
     func_8006131C();
     if (!g_fdat202_subframe) {
@@ -9920,6 +10002,8 @@ static void fdat202_draw_pass(void) {
 }
 
 void func_80062BD8(CamPose *cam) {
+    Theatre_Tick(cam != NULL ? &cam->pos.vx : &gRenderGlobal.cam.pos.vx,
+                 (*(s32 *)gPlayer.unk254 & 0x10000) != 0);
     if (!Host_InterpIsEnabled() || cam == NULL) {
         Ac1Interp_Reset(&g_fdat202_interp);
         g_fdat202_compass_preupdated = 0;
@@ -9939,35 +10023,17 @@ void func_80062BD8(CamPose *cam) {
 
     {
         Ac1InterpDesc desc;
-        Actor *a;
-        s32 i;
         s32 base_nvlight;
         VolLight *base_vlnext;
 
         gRenderGlobal.cam = *cam;
         func_8005586C();
-
-        a = (Actor *)D_801A26B8;
-        for (i = 0; i < 16; i++, a++) {
-            if (a->rec != NULL && a->model != NULL && !(a->unk32 & 0x8001)) {
-                if (a->unk32 & 0x4000) {
-                    *(s16 *)a->model = 2;
-                } else {
-                    func_80054750((ModelInst * __ptr32 *)&a->model, a->unk8.pad + 0x80,
-                                  a->motion.mode, a->motion.frame, a->motion.aux, a->motion.unk1,
-                                  (s16)a->motion.time, &a->motion.unk12);
-                }
-            }
-        }
+        fdat202_pose_actors();
 
         base_nvlight = gRenderGlobal.nvlight;
         base_vlnext = gRenderGlobal.vlnext;
 
-        if (((MissionState *)&D_8019F518)->time >= 0x1F) {
-            D_800908D0 = func_800132CC(D_800908D0, ((Actor *)D_801A26B8)->unk10.vy, 0x20);
-        } else {
-            D_800908D0 = ((Actor *)D_801A26B8)->unk10.vy;
-        }
+        fdat202_update_compass();
         g_fdat202_compass_preupdated = 1;
 
         fdat202_build_interp_desc(&desc);
@@ -10016,6 +10082,120 @@ void func_80062BD8(CamPose *cam) {
         gRenderGlobal.frame++;
     }
 }
+
+/* ---- theatre mode (host/theatre/theatre.h) ---- */
+
+static Ac1InterpState g_fdat202_theatre_interp;
+static int g_fdat202_theatre_kept[5];
+
+static void fdat202_theatre_begin(void) {
+    g_fdat202_theatre_kept[0] = g_fdat202_subframe;
+    g_fdat202_theatre_kept[1] = g_fdat202_flush_sfx;
+    g_fdat202_theatre_kept[2] = g_fdat202_end_tick;
+    g_fdat202_theatre_kept[3] = g_fdat202_vsync_mode;
+    g_fdat202_theatre_kept[4] = g_fdat202_compass_preupdated;
+    Ac1Interp_Reset(&g_fdat202_theatre_interp);
+}
+
+static void fdat202_theatre_end(void) {
+    g_fdat202_subframe = g_fdat202_theatre_kept[0];
+    g_fdat202_flush_sfx = g_fdat202_theatre_kept[1];
+    g_fdat202_end_tick = g_fdat202_theatre_kept[2];
+    g_fdat202_vsync_mode = g_fdat202_theatre_kept[3];
+    g_fdat202_compass_preupdated = g_fdat202_theatre_kept[4];
+}
+
+/* As func_80062BD8 up to its first picture: the tick's poses are in memory and captured. A recorded picture is
+ * drawn as a later subframe of its tick, so nothing that happens once per tick (sounds, timers) happens. */
+static void fdat202_theatre_capture(const int16_t cam[8], uint32_t tick, int prev) {
+    Ac1InterpDesc desc;
+
+    g_fdat202_subframe = 1;
+    g_fdat202_flush_sfx = 0;
+    g_fdat202_end_tick = 0;
+    g_fdat202_compass_preupdated = 1;
+    memcpy(&gRenderGlobal.cam, cam, sizeof(gRenderGlobal.cam));
+    func_8005586C();
+    fdat202_pose_actors();
+    fdat202_update_compass();
+    fdat202_build_interp_desc(&desc);
+    if (prev) {
+        Ac1Interp_Reset(&g_fdat202_theatre_interp);
+    }
+    Ac1Interp_Capture(&g_fdat202_theatre_interp, &desc, tick);
+    if (prev) {
+        Ac1Interp_Commit(&g_fdat202_theatre_interp, tick);
+    }
+}
+
+static void fdat202_theatre_draw(TheatreDraw *d) {
+    if (g_fdat202_theatre_interp.can_interp) {
+        Ac1InterpDesc desc;
+        fdat202_build_interp_desc(&desc);
+        Ac1Interp_Apply(&g_fdat202_theatre_interp, &desc, d->num, d->den);
+    }
+    if (d->cam != NULL) {
+        memcpy(&gRenderGlobal.cam, d->cam, sizeof(gRenderGlobal.cam));
+    }
+    if (d->zoom != 1.0) {
+        SetGeomScreen((s32)(0x140 * d->zoom + 0.5));
+    }
+    g_fdat202_theatre = d;
+    fdat202_draw_pass();
+    g_fdat202_theatre = NULL;
+}
+
+static void fdat202_theatre_actors(TheatreActor out[THEATRE_ACTORS]) {
+    Actor *a = (Actor *)D_801A26B8;
+    s32 i;
+
+    for (i = 0; i < THEATRE_ACTORS; i++, a++) {
+        out[i].key = (i != 0 && (a->unk32 & 0x8001)) ? 0 : (u32)(uintptr_t)a->rec;
+        out[i].pos[0] = a->unk8.vx;
+        out[i].pos[1] = a->unk8.vy;
+        out[i].pos[2] = a->unk8.vz;
+        out[i].model = a->unk8.pad;
+        out[i].ground = a->unk30 != -1 ? a->unk2C : 0x7FFF;
+    }
+}
+
+/* The chase camera's line against the map (func_80083038). */
+static int fdat202_theatre_cast(const int from[3], int to[3]) {
+    s32 seg[6];
+    SVECTOR hit;
+
+    seg[0] = from[0];
+    seg[1] = from[1];
+    seg[2] = from[2];
+    seg[3] = to[0];
+    seg[4] = to[1];
+    seg[5] = to[2];
+    if (func_800705D8(seg, (void *)&hit, 7) == NULL) {
+        return 0;
+    }
+    to[0] = hit.vx;
+    to[1] = hit.vy;
+    to[2] = hit.vz;
+    return 1;
+}
+
+static void fdat202_theatre_buffer(int i, uintptr_t *ot, uintptr_t *pk0, uintptr_t *pk1, int16_t clip[4]) {
+    Elem8005715C *e = &((Obj8005715C *)&D_801A5E18)->unk4[i];
+
+    *ot = (uintptr_t)e->unk0;
+    *pk0 = (u32)e->unk74.unk0;
+    *pk1 = (u32)e->unk74.unk4;
+    memcpy(clip, (u8 *)e + 4, 4 * sizeof(clip[0]));
+}
+
+static int fdat202_theatre_mission(void) {
+    return (u8)D_8019F518;
+}
+
+const TheatreEngine Ac1_TheatreEngine = {
+    fdat202_theatre_begin,  fdat202_theatre_end,  fdat202_theatre_capture, fdat202_theatre_draw,
+    fdat202_theatre_actors, fdat202_theatre_cast, fdat202_theatre_buffer,  fdat202_theatre_mission,
+};
 #else
 void func_80062BD8(CamPose *cam) {
     CamScratch *sp = (CamScratch *)(Ac1_Scratchpad + 0x200);

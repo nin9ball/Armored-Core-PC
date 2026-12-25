@@ -64,6 +64,12 @@ typedef struct {
     int lan_port;
     char lan_host_ip[64];
 
+    /* Theatre mode */
+    int theatre_record;    /* 0/1: keep a film of every mission (default 0) */
+    int theatre_ask;       /* 0/1: offer the replay when a mission ends (default 1) */
+    int theatre_memory_mb; /* 128..4096: the oldest seconds are dropped beyond it (default 1024) */
+    char theatre_ffmpeg[512]; /* ffmpeg for clips; empty = the one on PATH */
+
     /* Diagnostics */
     int diag_log;       /* 0/1: write ac1.log file (default 0) */
     int diag_input;     /* 0/1: log controller/keymap/pad state diagnostics (default 0) */

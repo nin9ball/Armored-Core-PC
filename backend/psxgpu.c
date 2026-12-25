@@ -30,6 +30,19 @@ static struct {
     int x, y, w, h, rgb24, on;
 } disp;
 
+_Static_assert(sizeof(st) + sizeof(disp) <= PSXGPU_STATE_MAX, "PSXGPU_STATE_MAX too small");
+
+size_t PsxGpu_StateSave(void *out) {
+    memcpy(out, &st, sizeof(st));
+    memcpy((uint8_t *)out + sizeof(st), &disp, sizeof(disp));
+    return sizeof(st) + sizeof(disp);
+}
+
+void PsxGpu_StateLoad(const void *in) {
+    memcpy(&st, in, sizeof(st));
+    memcpy(&disp, (const uint8_t *)in + sizeof(st), sizeof(disp));
+}
+
 typedef PsxVtx Vtx;
 typedef PsxTex Tex;
 

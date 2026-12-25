@@ -59,6 +59,10 @@ enum {
     CFG_KEY_CHEAT_WEAK,
     CFG_KEY_LAN_PORT,
     CFG_KEY_LAN_HOST_IP,
+    CFG_KEY_THEATRE_RECORD,
+    CFG_KEY_THEATRE_ASK,
+    CFG_KEY_THEATRE_MEMORY,
+    CFG_KEY_THEATRE_FFMPEG,
     CFG_KEY_DIAG_LOG,
     CFG_KEY_DIAG_INPUT,
     CFG_KEY_DIAG_COLLISION,
@@ -123,6 +127,10 @@ void Host_ConfigDefaults(AcConfig *c) {
 
     c->lan_port = HOST_SIO_DEFAULT_PORT;
     snprintf(c->lan_host_ip, sizeof(c->lan_host_ip), "127.0.0.1");
+
+    c->theatre_record = 0;
+    c->theatre_ask = 1;
+    c->theatre_memory_mb = 1024;
 
     c->diag_log = 0;
     c->diag_input = 0;
@@ -311,6 +319,18 @@ int Host_ConfigLoad(void) {
         } else if (strcmp(key, "lan_host_ip") == 0) {
             snprintf(c->lan_host_ip, sizeof(c->lan_host_ip), "%s", val[0] ? val : "127.0.0.1");
             seen |= 1ULL << CFG_KEY_LAN_HOST_IP;
+        } else if (strcmp(key, "theatre_record") == 0) {
+            c->theatre_record = clamp_int(atoi(val), 0, 1);
+            seen |= 1ULL << CFG_KEY_THEATRE_RECORD;
+        } else if (strcmp(key, "theatre_ask") == 0) {
+            c->theatre_ask = clamp_int(atoi(val), 0, 1);
+            seen |= 1ULL << CFG_KEY_THEATRE_ASK;
+        } else if (strcmp(key, "theatre_memory_mb") == 0) {
+            c->theatre_memory_mb = clamp_int(atoi(val), 128, 4096);
+            seen |= 1ULL << CFG_KEY_THEATRE_MEMORY;
+        } else if (strcmp(key, "theatre_ffmpeg") == 0) {
+            snprintf(c->theatre_ffmpeg, sizeof(c->theatre_ffmpeg), "%s", val);
+            seen |= 1ULL << CFG_KEY_THEATRE_FFMPEG;
         } else if (strcmp(key, "diag_log") == 0) {
             c->diag_log = clamp_int(atoi(val), 0, 1);
             seen |= 1ULL << CFG_KEY_DIAG_LOG;
@@ -431,6 +451,16 @@ int Host_ConfigSave(void) {
     fprintf(fp, "lan_port=%d\n", (c->lan_port > 0 && c->lan_port <= 65535) ? c->lan_port : HOST_SIO_DEFAULT_PORT);
     fprintf(fp, "# Default host IP address for joining LAN VS\n");
     fprintf(fp, "lan_host_ip=%s\n", c->lan_host_ip[0] ? c->lan_host_ip : "127.0.0.1");
+
+    fprintf(fp, "\n[Theatre]\n");
+    fprintf(fp, "# 1 = keep a film of every single-player mission, to watch again from any angle\n");
+    fprintf(fp, "theatre_record=%d\n", c->theatre_record ? 1 : 0);
+    fprintf(fp, "# 1 = offer the replay when a mission ends\n");
+    fprintf(fp, "theatre_ask=%d\n", c->theatre_ask ? 1 : 0);
+    fprintf(fp, "# Memory a film may take (128..4096 MB); the oldest seconds are dropped beyond it\n");
+    fprintf(fp, "theatre_memory_mb=%d\n", clamp_int(c->theatre_memory_mb, 128, 4096));
+    fprintf(fp, "# ffmpeg program for video clips (empty = the one on PATH)\n");
+    fprintf(fp, "theatre_ffmpeg=%s\n", c->theatre_ffmpeg);
 
     fprintf(fp, "\n[Diagnostics]\n");
     fprintf(fp, "# Write diagnostic log file ac1.log next to the binary or data dir (0/1)\n");

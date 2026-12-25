@@ -53,6 +53,14 @@ void psyq_srand(unsigned int seed) {
     g_psx_rand_seed = (u32)seed;
 }
 
+unsigned int psyq_rand_get_seed(void) {
+    return g_psx_rand_seed;
+}
+
+void psyq_rand_set_seed(unsigned int seed) {
+    g_psx_rand_seed = (u32)seed;
+}
+
 int psyq_rand(void) {
     g_psx_rand_seed = g_psx_rand_seed * 1103515245u + 12345u;
     return (int)((g_psx_rand_seed >> 16) & 0x7FFFu);

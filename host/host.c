@@ -29,6 +29,8 @@
 #endif
 #include "host/music.h"
 #include "host/overlay.h"
+#include "host/theatre/skin.h"
+#include "host/theatre/theatre.h"
 #include "host/pacer.h"
 #include "host/save.h"
 #include "host/sio_lan.h"
@@ -99,6 +101,9 @@ static int g_gpu_pic_w, g_gpu_pic_h;
 static SDL_Texture *g_gpu_wrap;
 static SDL_Texture *g_ovl_tex;
 static uint32_t g_ovl_buf[640 * 480];
+static SDL_Texture *g_theatre_tex; /* theatre mode's layer: a pixel for each texel of its pieces */
+static uint32_t *g_theatre_buf;
+static int g_theatre_w, g_theatre_h;
 static int g_renderer_cli; /* 0 = auto/config, 1 = force soft, 2 = force gpu */
 
 static int ensure_frame_buf(size_t words) {
@@ -556,6 +561,10 @@ void Host_Quit(const char *why) {
         SDL_DestroyTexture(g_gpu_wrap);
         g_gpu_wrap = NULL;
     }
+    if (g_theatre_tex) {
+        SDL_DestroyTexture(g_theatre_tex);
+        g_theatre_tex = NULL;
+    }
     if (g_ovl_tex) {
         SDL_DestroyTexture(g_ovl_tex);
         g_ovl_tex = NULL;
@@ -658,6 +667,12 @@ static void pump_events(void) {
         if (ev.type == SDL_EVENT_QUIT) {
             Host_Quit("window closed");
         }
+        if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_ESCAPE && Theatre_Active()) {
+            if (!ev.key.repeat) {
+                Theatre_Escape();
+            }
+            continue;
+        }
         if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_ESCAPE) {
             Host_OverlayToggle();
             continue;
@@ -682,7 +697,9 @@ static void pump_events(void) {
     }
     if (!Host_OverlayIsOpen()) {
         Host_InputPoll(g_no_window);
-        host_check_soft_reset();
+        if (!Theatre_Active()) {
+            host_check_soft_reset();
+        }
     }
 }
 
@@ -748,6 +765,42 @@ static void apply_texture_scale_mode(SDL_Texture *tex, int scale_filter) {
     }
 }
 
+/* Theatre mode's interface over the picture: drawn a pixel a texel and shown a whole number of times larger. */
+static void draw_theatre_layer(const SDL_FRect *dst) {
+    static TheatreView shown;
+    int k = TheatreSkin_Scale((int)dst->h);
+    int w = (int)dst->w / k, h = (int)dst->h / k;
+    SDL_FRect r = { dst->x, dst->y, (float)(w * k), (float)(h * k) };
+
+    if (w < 1 || h < 1) {
+        return;
+    }
+    if (!g_theatre_tex || g_theatre_w != w || g_theatre_h != h) {
+        if (g_theatre_tex) {
+            SDL_DestroyTexture(g_theatre_tex);
+        }
+        free(g_theatre_buf);
+        g_theatre_buf = malloc((size_t)w * (size_t)h * sizeof(*g_theatre_buf));
+        g_theatre_tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+        g_theatre_w = w;
+        g_theatre_h = h;
+        memset(&shown, 0, sizeof(shown));
+        if (g_theatre_tex) {
+            SDL_SetTextureBlendMode(g_theatre_tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(g_theatre_tex, SDL_SCALEMODE_NEAREST);
+        }
+    }
+    if (g_theatre_tex && g_theatre_buf) {
+        if (memcmp(&shown, Theatre_View(), sizeof(shown)) != 0) {
+            shown = *Theatre_View();
+            memset(g_theatre_buf, 0, (size_t)w * (size_t)h * sizeof(*g_theatre_buf));
+            TheatreSkin_Render(g_theatre_buf, w, h, &shown, 1);
+            SDL_UpdateTexture(g_theatre_tex, NULL, g_theatre_buf, w * 4);
+        }
+        SDL_RenderTexture(g_renderer, g_theatre_tex, NULL, &r);
+    }
+}
+
 static void present_frame(void) {
     AcConfig *c = Host_Config();
     int w = 0, h = 0, ok = 0, wide_mode = PSXHD_ASPECT_4_3;
@@ -809,7 +862,9 @@ static void present_frame(void) {
                 apply_texture_scale_mode(g_gpu_wrap, c->scale_filter);
                 SDL_RenderTexture(g_renderer, g_gpu_wrap, NULL, &dst);
                 draw_scanlines(&dst, c->scanlines);
-                if (Host_OverlayIsVisible()) {
+                if (Theatre_View() != NULL) {
+                    draw_theatre_layer(&dst);
+                } else if (Host_OverlayIsVisible()) {
                     if (!g_ovl_tex) {
                         g_ovl_tex = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
                                                       SDL_TEXTUREACCESS_STREAMING, 640, 480);
@@ -846,7 +901,11 @@ static void present_frame(void) {
     }
     if (ok) {
         SDL_FRect dst;
+        const uint32_t *large = TheatreSkin_Enlarge(g_frame_buf, &w, &h);
 
+        if (large && ensure_frame_buf((size_t)w * (size_t)h)) {
+            memcpy(g_frame_buf, large, (size_t)w * (size_t)h * sizeof(*g_frame_buf));
+        }
         if (!g_texture || g_tex_w != w || g_tex_h != h) {
             if (g_texture) {
                 SDL_DestroyTexture(g_texture);
@@ -890,6 +949,59 @@ static float host_display_hz(void) {
         }
     }
     return 60.0f;
+}
+
+void Host_TheatrePump(void) {
+    pump_events();
+}
+
+void Host_TheatrePresent(int paced) {
+    static Uint64 next; /* when the next picture is due */
+    static int ticks;
+    float hz = host_display_hz();
+    float fps = 60.0f;
+    Uint64 now, step, early;
+
+    if (g_no_window || !paced) {
+        present_frame();
+        if (paced) {
+            Host_OverlayTick();
+        }
+        return;
+    }
+    if (Host_Config()->framerate == AC_FPS_30) {
+        fps = 30.0f;
+    } else if (Host_Config()->framerate == AC_FPS_120) {
+        fps = 120.0f;
+    } else if (Host_Config()->framerate == AC_FPS_UNLOCKED) {
+        fps = hz;
+    }
+    /* The overlay's toasts count vblanks. */
+    ticks += 60;
+    while (ticks >= (int)fps) {
+        ticks -= (int)fps;
+        Host_OverlayTick();
+    }
+    step = (Uint64)(1.0e9f / fps);
+    if (Host_Config()->vsync == 0 || hz > fps * 1.05f) { /* else the display paces it */
+        /* The wait comes before the present, which itself waits for the display's next refresh. A picture that
+         * is late keeps its place in the schedule, so the next ones catch up; more than one late starts anew. */
+        now = SDL_GetTicksNS();
+        early = Host_Config()->vsync != 0 ? (Uint64)(0.5e9f / hz) : 0;
+        if (now > next + step || next > now + 100000000ULL) {
+            next = now;
+        }
+        if (next > now + early) {
+            SDL_DelayPrecise(next - early - now);
+        }
+        next += step;
+    }
+    present_frame();
+}
+
+void Host_TheatreLeft(void) {
+    AcPacer_Invalidate(&g_pacer);
+    Host_ResetVBlankClock();
 }
 
 static void host_vblank_tick_core(void) {
@@ -950,6 +1062,7 @@ void Host_CombatTickWait(void) {
             present_frame();
             SDL_DelayPrecise(AC_VBLANK_PERIOD_NS);
         }
+        Theatre_RunRequest();
         Host_ResetVBlankClock();
     }
 }
@@ -989,6 +1102,7 @@ void Host_SubframeSync(void) {
             present_frame();
             SDL_DelayPrecise(AC_VBLANK_PERIOD_NS);
         }
+        Theatre_RunRequest();
         Host_ResetVBlankClock();
         g_pacer.tick_end_ns = SDL_GetTicksNS();
         g_pacer.sub_count = g_pacer.max_subs;
@@ -1046,6 +1160,9 @@ void Host_VBlank(void) {
             present_frame();
             SDL_DelayPrecise(AC_VBLANK_PERIOD_NS);
         }
+        Host_ResetVBlankClock();
+    }
+    if (Theatre_RunRequest()) {
         Host_ResetVBlankClock();
     }
 
@@ -1392,10 +1509,17 @@ int main(int argc, char **argv) {
             int vol = atoi(argv[++i]);
             cfg->master_volume = vol < 0 ? 0 : (vol > 100 ? 100 : vol);
         } else if (strcmp(argv[i], "--press") == 0 && i + 1 < argc) {
-            if (Host_InputAddPress(argv[++i]) != 0) {
+            if (Host_InputAddPress(argv[++i], 0) != 0) {
                 fprintf(stderr, "[host] invalid --press spec (expected VBLANK:BTN:LEN): %s\n", argv[i]);
                 return 1;
             }
+        } else if (strncmp(argv[i], "--theatre", 9) == 0) {
+            int taken = Theatre_Option(argv[i], i + 1 < argc ? argv[i + 1] : NULL, g_shot_dir);
+            if (taken <= 0) {
+                fprintf(stderr, "[host] unknown theatre option or bad value: %s\n", argv[i]);
+                return 1;
+            }
+            i += taken - 1;
         } else if (strcmp(argv[i], "--fast") == 0) {
             g_fast = 1;
         } else if (strcmp(argv[i], "--split-pads") == 0) {
@@ -1419,7 +1543,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--shot-at") == 0 && i + 1 < argc && g_shot_count < MAX_SHOTS) {
             g_shot_at[g_shot_count++] = strtoull(argv[++i], NULL, 10);
         } else {
-            fprintf(stderr, "Usage: %s [--assets DIR] [--disc IMAGE] [--installer] [--install DISC] [--verify-disc DISC] [--extract-cd CHD] [--out PATH] [--save-dir DIR] [--log PATH] [--diag] [--diag-log] [--diag-input] [--diag-collision] [--portable] [--no-window] [--renderer gpu|soft] [--movies] [--skip-startup-movies] [--skip-startup-all] [--skip-movies] [--scale 1..8] [--filter nearest|pixelart|linear] [--wide|--no-wide] [--aspect 4:3|16:10|16:9] [--pgxp|--no-pgxp] [--pgxp-tex|--no-pgxp-tex] [--pgxp-zbuf|--no-pgxp-zbuf] [--sharpen 0..100] [--scanlines 0..3] [--fps original|30|60|120|unlocked] [--lock-30fps] [--smooth-60|--no-smooth-60] [--camera-dist 100..200] [--deadzone 0..50] [--volume 0..100] [--custom-music] [--music-dir DIR] [--custom-cutscenes] [--cutscenes-dir DIR] [--press V:BTN:L] [--fast] [--split-pads] [--lan-host [PORT]] [--lan-join HOST[:PORT]] [--vblanks N] [--shot-dir DIR] [--shot-at N]\n", argv[0]);
+            fprintf(stderr, "Usage: %s [--assets DIR] [--disc IMAGE] [--installer] [--install DISC] [--verify-disc DISC] [--extract-cd CHD] [--out PATH] [--save-dir DIR] [--log PATH] [--diag] [--diag-log] [--diag-input] [--diag-collision] [--portable] [--no-window] [--renderer gpu|soft] [--movies] [--skip-startup-movies] [--skip-startup-all] [--skip-movies] [--scale 1..8] [--filter nearest|pixelart|linear] [--wide|--no-wide] [--aspect 4:3|16:10|16:9] [--pgxp|--no-pgxp] [--pgxp-tex|--no-pgxp-tex] [--pgxp-zbuf|--no-pgxp-zbuf] [--sharpen 0..100] [--scanlines 0..3] [--fps original|30|60|120|unlocked] [--lock-30fps] [--smooth-60|--no-smooth-60] [--camera-dist 100..200] [--deadzone 0..50] [--volume 0..100] [--custom-music] [--music-dir DIR] [--custom-cutscenes] [--cutscenes-dir DIR] [--press V:BTN:L] [--fast] [--split-pads] [--lan-host [PORT]] [--lan-join HOST[:PORT]] [--vblanks N] [--shot-dir DIR] [--shot-at N] [--theatre] [--theatre-load FILE] [--theatre-from V] [--theatre-at TICK] [--theatre-press N:BTN:L] [--theatre-shot N] [--theatre-end] [--theatre-check] [--theatre-hash FILE]\n", argv[0]);
             host_log_close();
             return 1;
         }
@@ -1635,6 +1759,7 @@ int main(int argc, char **argv) {
     g_soft_reset_jmp_valid = 1;
     if (setjmp(g_soft_reset_jmp) != 0) {
         Host_Log("[host] soft reset (vblanks=%llu)\n", g_vblank_count);
+        Theatre_SoftReset();
         VSyncCallback(NULL);
         SsEnd();
         Host_MusicOnXaStop();

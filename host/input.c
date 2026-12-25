@@ -5,6 +5,7 @@
 
 #include "host/host.h"
 #include "host/input.h"
+#include "host/theatre/theatre.h"
 
 /* Multi-controller SDL3 input modeled on khdays-libntr's sim_Input.cpp:
  * - Track all connected SDL_Gamepads plus unmapped fallback SDL_Joysticks.
@@ -15,7 +16,7 @@
  * - With --split-pads (2P VS mode), slot 0 + keyboard drive Port 0 and slot 1 drives Port 1. */
 
 #define AC_MAX_CONTROLLERS     16
-#define AC_MAX_PRESSES         32
+#define AC_MAX_PRESSES         64
 #define AC_ANALOG_DEADZONE     5242
 #define AC_AXIAL_DEADZONE      3600
 #define AC_ANALOG_OUTER        30500
@@ -100,6 +101,7 @@ typedef struct {
     unsigned long long end_vb;
     unsigned int mask;
     int pct;
+    int theatre; /* counted in pictures of a theatre session */
 } ScriptedPress;
 
 static ScriptedPress g_presses[AC_MAX_PRESSES];
@@ -133,7 +135,7 @@ static unsigned int parse_button_name(const char *name) {
     return 0;
 }
 
-int Host_InputAddPress(const char *spec) {
+int Host_InputAddPress(const char *spec, int theatre) {
     char btn[32];
     char *at;
     unsigned long long vb = 0, len = 0;
@@ -161,15 +163,27 @@ int Host_InputAddPress(const char *spec) {
     g_presses[g_press_count].end_vb = vb + len;
     g_presses[g_press_count].mask = mask;
     g_presses[g_press_count].pct = pct;
+    g_presses[g_press_count].theatre = theatre;
     g_press_count++;
     return 0;
+}
+
+unsigned long long Host_InputTheatrePressEnd(void) {
+    unsigned long long end = 0;
+    int i;
+    for (i = 0; i < g_press_count; i++) {
+        if (g_presses[i].theatre && g_presses[i].end_vb > end) {
+            end = g_presses[i].end_vb;
+        }
+    }
+    return end;
 }
 
 static unsigned short poll_scripted(unsigned long long vb) {
     unsigned short btns = 0;
     int i;
     for (i = 0; i < g_press_count; i++) {
-        if (vb >= g_presses[i].start_vb && vb < g_presses[i].end_vb) {
+        if (g_presses[i].theatre == Theatre_Active() && vb >= g_presses[i].start_vb && vb < g_presses[i].end_vb) {
             btns |= (unsigned short)(g_presses[i].mask & 0xFFFFu);
         }
     }
@@ -274,7 +288,7 @@ static void poll_scripted_stick(unsigned long long vb, int stick,
     for (i = 0; i < g_press_count; i++) {
         unsigned int m = g_presses[i].mask;
         int pct, raw_mag;
-        if (vb < g_presses[i].start_vb || vb >= g_presses[i].end_vb) {
+        if (g_presses[i].theatre != Theatre_Active() || vb < g_presses[i].start_vb || vb >= g_presses[i].end_vb) {
             continue;
         }
         pct = g_presses[i].pct;
@@ -591,6 +605,20 @@ static void poll_keyboard_rstick(int *out_x, int *out_y, unsigned int *out_bind)
     *out_bind |= bind;
 }
 
+/* A replay's cameras fly and zoom with the left stick, which the game's keyboard controls have no keys for. */
+static unsigned short poll_keyboard_theatre(int *out_x, int *out_y) {
+    const bool *keys = SDL_GetKeyboardState(NULL);
+
+    if (!keys || !Theatre_Active()) {
+        return 0;
+    }
+    if (keys[SDL_SCANCODE_T]) *out_y = -4096;
+    if (keys[SDL_SCANCODE_G]) *out_y = 4096;
+    if (keys[SDL_SCANCODE_F]) *out_x = -4096;
+    if (keys[SDL_SCANCODE_H]) *out_x = 4096;
+    return keys[SDL_SCANCODE_C] ? PS1_BTN_L3 : 0;
+}
+
 static unsigned short poll_gamepad(SDL_Gamepad *pad) {
     unsigned short btns = 0;
     Sint16 lt, rt;
@@ -668,7 +696,7 @@ void Host_InputPoll(int no_window) {
     int sx[2][2] = { { 0, 0 }, { 0, 0 } };
     int sy[2][2] = { { 0, 0 }, { 0, 0 } };
     unsigned int bind[2][2] = { { 0, 0 }, { 0, 0 } };
-    unsigned long long vb = Host_VBlankCount();
+    unsigned long long vb = Theatre_Active() ? Theatre_Picture() : Host_VBlankCount();
     int slot_idx = 0;
     int i, p, s;
 
@@ -749,6 +777,7 @@ void Host_InputPoll(int no_window) {
         }
 
         poll_keyboard_rstick(&sx[0][1], &sy[0][1], &bind[0][1]);
+        raw[0] |= poll_keyboard_theatre(&sx[0][0], &sy[0][0]);
     }
 
     for (p = 0; p < 2; p++) {

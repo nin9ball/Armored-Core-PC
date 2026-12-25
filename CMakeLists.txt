@@ -140,6 +140,11 @@ add_library(ac_host STATIC
     host/save.c
     host/shot.c
     host/sio_lan.c
+    host/theatre/camera.c
+    host/theatre/clip.c
+    host/theatre/film.c
+    host/theatre/skin.c
+    host/theatre/theatre.c
 )
 target_compile_options(ac_host PRIVATE ${AC_ARCH_FLAGS})
 target_include_directories(ac_host PUBLIC ${AC_INCLUDES})
@@ -443,6 +448,13 @@ target_compile_options(audio_vol_test PRIVATE ${AC_ARCH_FLAGS})
 target_include_directories(audio_vol_test PRIVATE ${AC_INCLUDES} ${CMAKE_SOURCE_DIR}/psyq)
 target_link_libraries(audio_vol_test PRIVATE ac_psyq ac_backend ac_disc_fs ac_gte ${AC_SDL3_TARGET} ${AC_MATH_LIB})
 target_link_options(audio_vol_test PRIVATE ${AC_LOW_LINK_FLAGS})
+
+# Headless theatre film and camera test suite.
+add_executable(theatre_test tests/theatre_test.c host/theatre/film.c host/theatre/camera.c)
+target_compile_options(theatre_test PRIVATE ${AC_ARCH_FLAGS})
+target_include_directories(theatre_test PRIVATE ${AC_INCLUDES})
+target_link_libraries(theatre_test PRIVATE ${AC_MATH_LIB})
+target_link_options(theatre_test PRIVATE ${AC_LOW_LINK_FLAGS})
 
 # Headless playthrough-paged multislot save and migration test suite.
 add_executable(save_test tests/save_test.c host/save.c host/card.c host/achievements.c)

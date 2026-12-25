@@ -124,6 +124,7 @@ jobs:
           ./build/linux64/gte_test
           ./build/linux64/disc_fs_test
           ./build/linux64/pacer_test
+          ./build/linux64/theatre_test
           ./build/linux64/save_test
           ./build/linux64/audio_vol_test
 
@@ -243,6 +244,7 @@ jobs:
           ./build/win64/gte_test.exe
           ./build/win64/disc_fs_test.exe
           ./build/win64/pacer_test.exe
+          ./build/win64/theatre_test.exe
           ./build/win64/save_test.exe
           ./build/win64/audio_vol_test.exe
 

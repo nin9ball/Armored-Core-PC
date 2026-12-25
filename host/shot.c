@@ -7,6 +7,7 @@
 #include "backend/psxgpu_hd.h"
 #include "host/overlay.h"
 #include "host/shot.h"
+#include "host/theatre/skin.h"
 
 /* Minimal zero-dependency RGB PNG writer (stored deflate blocks) for headless verification. */
 
@@ -67,7 +68,7 @@ static void write_chunk(FILE *f, const char *type, const uint8_t *data, uint32_t
     fwrite(hdr, 1, 4, f);
 }
 
-static int write_rgb_png(const char *path, const uint8_t *rgb, int w, int h) {
+int Host_WritePng(const char *path, const uint8_t *rgb, int w, int h) {
     static const uint8_t sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
     size_t row_bytes = (size_t)w * 3u;
     size_t raw_size = (row_bytes + 1u) * (size_t)h;
@@ -164,6 +165,10 @@ void Host_SaveShot(const char *dir, const char *tag) {
         }
     }
     if (ok && disp_px) {
+        uint32_t *large = TheatreSkin_Enlarge(disp_px, &w, &h);
+        if (large) {
+            disp_px = large;
+        }
         Host_OverlayComposite(disp_px, w, h);
         rgb = (uint8_t *)malloc((size_t)w * (size_t)h * 3u);
         if (rgb) {
@@ -174,7 +179,7 @@ void Host_SaveShot(const char *dir, const char *tag) {
                 rgb[i * 3 + 2] = (uint8_t)(p & 0xFFu);
             }
             snprintf(path, sizeof(path), "%s/%s_display.png", dir, tag);
-            if (write_rgb_png(path, rgb, w, h) == 0) {
+            if (Host_WritePng(path, rgb, w, h) == 0) {
                 printf("[shot] saved %s (%dx%d)\n", path, w, h);
             }
             free(rgb);
@@ -196,7 +201,7 @@ void Host_SaveShot(const char *dir, const char *tag) {
             }
         }
         snprintf(path, sizeof(path), "%s/%s_vram.png", dir, tag);
-        if (write_rgb_png(path, rgb, PSXGPU_VRAM_W, PSXGPU_VRAM_H) == 0) {
+        if (Host_WritePng(path, rgb, PSXGPU_VRAM_W, PSXGPU_VRAM_H) == 0) {
             printf("[shot] saved %s (%dx%d)\n", path, PSXGPU_VRAM_W, PSXGPU_VRAM_H);
         }
         free(rgb);

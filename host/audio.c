@@ -7,6 +7,7 @@
 #include "backend/psxspu.h"
 #include "host/audio.h"
 #include "host/music.h"
+#include "host/theatre/theatre.h"
 #include "psyq/psyq_vblank.h"
 
 #define AUDIO_RATE  44100
@@ -90,6 +91,7 @@ static void render(int frames) {
             g_chime_pos = -1;
         }
     }
+    Theatre_Audio(g_mixbuf, frames);
     if (!g_wav_checked) {
         const char *path = getenv("AC_WAV");
         g_wav_checked = 1;
@@ -177,6 +179,11 @@ void Host_AudioClose(void) {
         g_stream = NULL;
     }
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+int Host_AudioQueued(void) {
+    int n = g_stream ? SDL_GetAudioStreamQueued(g_stream) : -1;
+    return n < 0 ? -1 : n / FRAME_BYTES;
 }
 
 void Host_AudioClear(void) {

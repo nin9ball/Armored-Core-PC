@@ -56,6 +56,41 @@ void Gte_ClearPreciseTransform(void) {
     precise_xform_on_ = 0;
 }
 
+typedef struct {
+    int32_t d[32], c[32];
+    uint32_t flag;
+    int32_t precise_on;
+    double rot[3][3], trans[3], scale;
+} GteState;
+_Static_assert(sizeof(GteState) <= GTE_STATE_MAX, "GTE_STATE_MAX too small");
+
+size_t Gte_StateSave(void *out) {
+    GteState s;
+    memset(&s, 0, sizeof(s));
+    memcpy(s.d, d_, sizeof(s.d));
+    memcpy(s.c, c_, sizeof(s.c));
+    s.flag = flag_;
+    s.precise_on = precise_xform_on_;
+    memcpy(s.rot, precise_rot_, sizeof(s.rot));
+    memcpy(s.trans, precise_trans_, sizeof(s.trans));
+    s.scale = precise_scale_;
+    memcpy(out, &s, sizeof(s));
+    return sizeof(s);
+}
+
+void Gte_StateLoad(const void *in) {
+    GteState s;
+    memcpy(&s, in, sizeof(s));
+    memcpy(d_, s.d, sizeof(s.d));
+    memcpy(c_, s.c, sizeof(s.c));
+    flag_ = s.flag;
+    precise_xform_on_ = s.precise_on;
+    memcpy(precise_rot_, s.rot, sizeof(s.rot));
+    memcpy(precise_trans_, s.trans, sizeof(s.trans));
+    precise_scale_ = s.scale;
+    Gte_MatSerial++;
+}
+
 static int16_t lo16(int32_t v) { return (int16_t)(uint16_t)v; }
 static int16_t hi16(int32_t v) { return (int16_t)(uint16_t)((uint32_t)v >> 16); }
 

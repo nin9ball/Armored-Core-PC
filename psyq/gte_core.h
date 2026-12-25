@@ -1,6 +1,7 @@
 #ifndef PSYQ_GTE_CORE_H
 #define PSYQ_GTE_CORE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* C model of the PS1 GTE (COP2), shared by libgte (psyq/libgte.c) and the gte.h macros
@@ -75,5 +76,10 @@ void Gte_ClearPreciseTransform(void);
  * is loaded from a matrix in memory (SetRotMatrix / SetTransMatrix). NULL by default. */
 extern uint32_t Gte_MatSerial;
 extern void (*Gte_MatrixHook)(int kind, const void *src);
+
+/* Every register and the precise transform, kept and put back (theatre mode). */
+#define GTE_STATE_MAX 512
+size_t Gte_StateSave(void *out); /* bytes written, at most GTE_STATE_MAX */
+void Gte_StateLoad(const void *in);
 
 #endif /* PSYQ_GTE_CORE_H */

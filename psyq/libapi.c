@@ -211,6 +211,10 @@ static void heap_init(void) {
     g_heap_head->next = NULL;
 }
 
+void Psyq_HeapReady(void) {
+    heap_init();
+}
+
 void InitHeap2(void *addr, unsigned int size) {
     (void)addr; (void)size;
     g_heap_head = NULL;

@@ -3,6 +3,8 @@
 
 #include "host/host.h"
 #include "host/overlay.h"
+#include "host/theatre/skin.h"
+#include "host/theatre/theatre.h"
 
 #define OVL_TOAST_VBLANKS 240
 
@@ -106,7 +108,7 @@ static const uint8_t k_font8x8[95][8] = {
 };
 
 static int g_exit_open;
-static int g_exit_choice = 1; /* 0 = YES, 1 = NO */
+static int g_exit_choice = 1; /* 0 = YES, 1 = NO, 2 = REPLAYS (with films to watch) */
 
 static char g_toast_title[48];
 static char g_toast_desc[64];
@@ -130,7 +132,7 @@ int Host_OverlayIsOpen(void) {
 }
 
 int Host_OverlayIsVisible(void) {
-    return g_exit_open || (g_toast_timer > 0 && (g_toast_title[0] || g_toast_desc[0]));
+    return g_exit_open || Theatre_View() != NULL || (g_toast_timer > 0 && (g_toast_title[0] || g_toast_desc[0]));
 }
 
 void Host_OverlayToast(const char *title, const char *desc) {
@@ -145,6 +147,24 @@ void Host_OverlayTick(void) {
     }
 }
 
+static void exit_choose(void) {
+    if (g_exit_choice == 0) {
+        Host_Quit("user exit");
+    }
+    if (g_exit_choice == 2) {
+        Theatre_Request();
+    }
+    g_exit_open = 0;
+}
+
+static void exit_up_down(void) {
+    if (Theatre_CanWatch()) {
+        g_exit_choice = g_exit_choice == 2 ? 1 : 2;
+    } else {
+        g_exit_choice = !g_exit_choice;
+    }
+}
+
 int Host_OverlayHandleEvent(const SDL_Event *ev) {
     if (!g_exit_open || !ev) {
         return 0;
@@ -156,14 +176,10 @@ int Host_OverlayHandleEvent(const SDL_Event *ev) {
         } else if (sc == SDL_SCANCODE_RIGHT || sc == SDL_SCANCODE_D) {
             g_exit_choice = 1;
         } else if (sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_TAB) {
-            g_exit_choice = !g_exit_choice;
+            exit_up_down();
         } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER ||
                    sc == SDL_SCANCODE_SPACE || sc == SDL_SCANCODE_Z) {
-            if (g_exit_choice == 0) {
-                Host_Quit("user exit");
-            } else {
-                g_exit_open = 0;
-            }
+            exit_choose();
         } else if (sc == SDL_SCANCODE_ESCAPE || sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_X) {
             g_exit_open = 0;
         }
@@ -175,12 +191,12 @@ int Host_OverlayHandleEvent(const SDL_Event *ev) {
             g_exit_choice = 0;
         } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
             g_exit_choice = 1;
-        } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
-            if (g_exit_choice == 0) {
-                Host_Quit("user exit");
-            } else {
-                g_exit_open = 0;
+        } else if (btn == SDL_GAMEPAD_BUTTON_DPAD_UP || btn == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+            if (Theatre_CanWatch()) {
+                exit_up_down();
             }
+        } else if (btn == SDL_GAMEPAD_BUTTON_SOUTH) {
+            exit_choose();
         } else if (btn == SDL_GAMEPAD_BUTTON_EAST) {
             g_exit_open = 0;
         }
@@ -302,11 +318,16 @@ static void render_overlay(uint32_t *px, int w, int h, int argb) {
     s = h / 240;
     if (s < 1) s = 1;
 
+    if (Theatre_View() != NULL) {
+        TheatreSkin_Render(px, w, h, Theatre_View(), argb);
+    }
+
     if (g_exit_open) {
         static const char *const k_prompt = "Exit the Game?";
-        static const char *const k_btns[2] = { "YES", "NO" };
+        static const char *const k_btns[3] = { "YES", "NO", "REPLAYS" };
+        int nbtns = Theatre_CanWatch() ? 3 : 2;
         int pw = 144 * s;
-        int ph = 48 * s;
+        int ph = (nbtns == 3 ? 69 : 48) * s;
         int px0 = (w - pw) / 2;
         int py0 = (h - ph) / 2;
         int prompt_w = (int)strlen(k_prompt) * 8 * s;
@@ -323,10 +344,10 @@ static void render_overlay(uint32_t *px, int w, int h, int argb) {
 
         draw_text(px, w, h, px0 + (pw - prompt_w) / 2, py0 + 8 * s, s, k_prompt, ink, 0, argb);
 
-        for (i = 0; i < 2; i++) {
-            int bx = px0 + (i == 0 ? 7 : 75) * s;
-            int by = py0 + 23 * s;
-            int bw = 62 * s;
+        for (i = 0; i < nbtns; i++) {
+            int bx = px0 + (i == 1 ? 75 : 7) * s;
+            int by = py0 + (i == 2 ? 44 : 23) * s;
+            int bw = (i == 2 ? 130 : 62) * s;
             int bh = 18 * s;
             int sel = (i == g_exit_choice);
             int lw = (int)strlen(k_btns[i]) * 8 * s;

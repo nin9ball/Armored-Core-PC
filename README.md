@@ -54,6 +54,10 @@ Current version: **`v0.1.2`** (early release — playtesting ongoing).
   custom soundtrack replacement (FLAC/OGG/WAV via `ffmpeg` if installed), custom cutscenes, and
   portable mode (`portable.txt`, `saves/`, `settings.ini`, `music/`, and `cutscenes/` beside `ac1`).
 
+- **Theatre mode:** Keeps a film of each single-player mission and plays it back from the player's
+  view, an orbit round any machine, or a free camera, with zoom, photos, and video clips. Off by
+  default; see [Theatre mode](#theatre-mode).
+
 ## Saves, Settings, and Controls
 
 By default, saves, `settings.ini`, and optional companion media folders (`music/` and `cutscenes/`)
@@ -86,6 +90,34 @@ assign the second controller to Player 2.
 | Start / Select | `Enter` / `Space` or `Backspace` |
 | Exit prompt | `Esc` |
 | Soft reset (to Title Screen) | Hold `L1 + L2 + R1 + R2 + Start + Select` |
+
+### Theatre mode
+
+Set `theatre_record=1` under `[Theatre]` in `settings.ini`. Each mission then ends with **WATCH
+REPLAY?**; `Esc` → **REPLAYS** lists the last mission and the saved films at any time (not during a
+connected LAN match). Films are kept in memory until the next mission unless saved. VS Mode is not
+recorded.
+
+| Action | Gamepad | Keyboard |
+| --- | --- | --- |
+| Play / pause | Cross | `Z` |
+| Rewind / forward (paused: one tick) | L2 / R2 | `1` / `3` |
+| Speed, 1/8x to 4x | Up / Down | Arrow keys |
+| Player view, orbit, free camera | Triangle | `S` |
+| Orbit another machine | Left / Right | Arrow keys |
+| Turn the camera | Right stick | `I` `J` `K` `L` |
+| Orbit distance, free flight | Left stick | `T` `F` `G` `H` |
+| Camera height | L1 / R1 | `Q` / `E` |
+| Zoom | L1 + R1 + right stick | `Q` + `E` + `I` / `K` |
+| Photo | Square | `A` |
+| Start / end a video clip | Select | `Space` |
+| Hide the HUD, then the bar | Start | `Enter` |
+| Show all controls | L3 | `C` |
+| Leave | Circle | `X` or `Esc` |
+
+Films, photos, and clips are written to `films/`, `photos/`, and `clips/` beside `settings.ini`. A
+saved film can only be opened by the exact build that made it. Clips need `ffmpeg` with libx264 (on
+`PATH`, or set `theatre_ffmpeg`).
 
 ## Advanced Install
 
@@ -145,6 +177,9 @@ Windows x86_64 builds are tested on Windows Steam Deck; playtesting is ongoing.
 - **Input & camera:** `--camera-dist <100..200>`, `--deadzone <0..50>`, `--split-pads`
 - **Audio & FMVs:** `--volume <0..100>`, `--custom-music`, `--music-dir DIR`, `--custom-cutscenes`,
   `--cutscenes-dir DIR`, `--movies`, `--skip-startup-movies`, `--skip-startup-all`, `--skip-movies`
+- **Theatre mode:** `--theatre` (record), `--theatre-load FILE` with `--theatre-from VBLANK`; for tests
+  `--theatre-at TICK`, `--theatre-press PICTURE:BTN:LEN`, `--theatre-shot PICTURE`, `--theatre-end`,
+  `--theatre-check`, `--theatre-hash FILE`
 - **LAN VS:** `--lan-host [PORT]`, `--lan-join <HOST[:PORT]>`
 
 ## Credits & Contributors

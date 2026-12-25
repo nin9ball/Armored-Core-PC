@@ -24,6 +24,11 @@ int Host_SubframeNext(int *out_num, int *out_den);
 void Host_SubframeSync(void);
 void Host_SubframeFinish(void);
 void Host_ResetVBlankClock(void);
+/* Theatre mode's pictures (host/theatre): events and pads without the soft reset; the display's picture shown,
+ * paced to the frame rate setting; and the game's clocks started again after a session. */
+void Host_TheatrePump(void);
+void Host_TheatrePresent(int paced);
+void Host_TheatreLeft(void);
 unsigned long long Host_VBlankCount(void);
 int Host_MoviesOn(void);
 int Host_SkipStartupFmvs(void);

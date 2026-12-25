@@ -9,7 +9,8 @@ void Host_InputInit(int split_pads);
 void Host_InputShutdown(void);
 void Host_InputHandleEvent(const SDL_Event *ev);
 void Host_InputPoll(int no_window);
-int Host_InputAddPress(const char *spec);
+int Host_InputAddPress(const char *spec, int theatre); /* theatre: pictures of a session, not vblanks */
+unsigned long long Host_InputTheatrePressEnd(void); /* the picture after the last such press */
 void Host_InputSetDeadzonePct(int pct);
 void Host_InputSetAnalogCurve(int blended);
 void Host_InputResetLogBudget(void);

@@ -1,6 +1,7 @@
 #ifndef BACKEND_PSXGPU_H
 #define BACKEND_PSXGPU_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Emulated PS1 GPU (P1.4): 1024x512 16-bit VRAM, the GP0 command set the game sends, the
@@ -45,5 +46,10 @@ int PsxGpu_ReadDisplayHd(uint32_t *out, int *w, int *h);
 /* GPU renderer (PG.10b): the display area's HD surface texture and the picture's rect in it
  * (backend/psxgpu_hd.h PsxHd_DisplayTexture); 0 as for PsxGpu_ReadDisplayHd. */
 int PsxGpu_DisplayTexture(void **tex, int *tw, int *th, int *sx, int *sy, int *sw, int *sh);
+
+/* The drawing state and display area, kept and put back (theatre mode); VRAM is not part of it. */
+#define PSXGPU_STATE_MAX 128
+size_t PsxGpu_StateSave(void *out); /* bytes written, at most PSXGPU_STATE_MAX */
+void PsxGpu_StateLoad(const void *in);
 
 #endif /* BACKEND_PSXGPU_H */
